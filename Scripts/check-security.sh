@@ -19,7 +19,7 @@ libs=$(otool -L "$exe" | awk 'NR > 1 { print $1 }')
 for lib in ${(f)libs}; do
   [[ "$lib" == /System/Library/* || "$lib" == /usr/lib/* ]] || fail "review linked library $lib"
 done
-if LC_ALL=C grep -aE -- '--(live-|check-menu|test-follow|click-test|check-keys|capture)' "$exe" >/dev/null; then
+if LC_ALL=C grep -aE -- '--(live-|check-menu|outside-test|test-follow|click-test|check-keys|capture)' "$exe" >/dev/null; then
   fail 'test entry point found in the release executable'
 fi
 # Tripwires for code review, not a general network or permissions audit.

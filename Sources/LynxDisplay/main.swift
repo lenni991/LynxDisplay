@@ -28,7 +28,7 @@ func keyReceived(
 
 final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
   let switcher = Switcher(), state = PickerState()
-  let controls = NSPopover(), dashboard = Dashboard()
+  let controls = ControlsPanel(), dashboard = Dashboard()
   lazy var brightnessKeys = KeyDriver(dashboard)
   var modeChange: ModePreview?
   var session: PreviewSession?
@@ -163,7 +163,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     } catch { errorMessage(error.localizedDescription) }
   }
   @objc func settings() {
-    controls.performClose(nil)
+    controls.dismiss()
     if !confirming { hide() }
     if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
       NSWorkspace.shared.open(url)
@@ -223,7 +223,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     return false
   }
   func showPicker() {
-    if controls.isShown { controls.performClose(nil) }
+    if controls.isVisible { controls.dismiss() }
     guard !inProgress else { return }
     if confirming {
       panel.makeKeyAndOrderFront(nil)
@@ -320,6 +320,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     do { try switcher.recover() } catch { errorMessage(error.localizedDescription) }
   }
   func applicationDidChangeScreenParameters(_ notification: Notification) {
+    controls.dismiss()
     brightnessKeys.cancel()
     refreshSoon()
     screenCheck?.cancel()

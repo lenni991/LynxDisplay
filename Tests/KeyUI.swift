@@ -95,6 +95,12 @@ extension Controller {
       let frame = CGRect(x: x, y: 1200, width: 1560, height: 990)
       let visible = CGRect(x: x + 30, y: 1210, width: 1530, height: 944)
       for inset: CGFloat? in [nil, 1, 75, 260, 500, 1510, 5000] {
+        let point = ControlsPanel.position(
+          screen: frame, visible: visible, safeTop: 36,
+          iconX: frame.maxX - (inset ?? 0))
+        try check(
+          point.x >= visible.minX && point.x + Paper.width <= visible.maxX
+            && point.y == visible.maxY - 5, "Control panel bounds")
         let rect = LightHUD.placement(
           frame: frame, visible: visible, safeTop: 36, anchorInset: inset)
         try check(visible.contains(rect) && rect.maxY == visible.maxY - 9, "Menu meter bounds")
@@ -264,7 +270,7 @@ extension Controller {
     else { throw KeyCheckError.failed("Requires Extend and a DDC monitor at 90% or higher.") }
     let previous = UserDefaults.standard.object(forKey: external.lightKey)
     defer {
-      controls.performClose(nil)
+      controls.dismiss()
       external.editLight(false)
       if external.light != start.percent { external.setLight(start.percent) }
       pump(0.53)
@@ -313,7 +319,7 @@ extension Controller {
         }
       }
       let check = port.read(.brightness)
-      guard check?.value == 100, external.warning == nil, controls.isShown else {
+      guard check?.value == 100, external.warning == nil, controls.isVisible else {
         throw KeyCheckError.failed(
           "Hardware or menu \(i) \(String(describing:check)) \(String(describing:external.warning))"
         )

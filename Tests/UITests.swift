@@ -49,8 +49,10 @@ extension Controller {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
       self.openControls()
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-        let size = self.controls.contentSize
-        print("Controls open", self.controls.isShown, "size", size, "registered", self.shortcutsOK)
+        let top = self.controls.frame.maxY
+        let size = self.controls.frame.size
+        print(
+          "Controls open", self.controls.isVisible, "size", size, "registered", self.shortcutsOK)
         let menu = NSMenu()
         self.menuNeedsUpdate(menu)
         print("Menu", menu.items.map { $0.title })
@@ -58,19 +60,42 @@ extension Controller {
         let colour = self.dashboard.displays.first(where: { $0.saturation != nil })
         self.dashboard.expanded = colour?.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-          print("Expanded", self.controls.contentSize)
+          print("Expanded", self.controls.frame.size)
           let good =
-            self.controls.isShown && self.shortcutsOK
-            && (colour == nil || self.controls.contentSize.height > size.height)
-          self.controls.performClose(nil)
-          exit(good ? 0 : 1)
+            self.controls.isVisible && self.shortcutsOK && self.controls.frame.maxY == top
+            && (colour == nil || self.controls.frame.size.height > size.height)
+          guard good else {
+            print("FAIL Panel changed anchor while resizing")
+            exit(1)
+          }
+          self.panel.makeKeyAndOrderFront(nil)
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            guard !self.controls.isVisible else {
+              print("FAIL Panel stayed open after losing focus")
+              exit(1)
+            }
+            self.panel.orderOut(nil)
+            self.openControls()
+            self.controls.sendEvent(
+              NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: self.controls.windowNumber, context: nil,
+                characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false,
+                keyCode: UInt16(kVK_Escape))!)
+            guard !self.controls.isVisible else {
+              print("FAIL Escape")
+              exit(1)
+            }
+            print("PASS Panel keeps its top edge, dismisses on focus loss and Escape")
+            exit(0)
+          }
         }
       }
     }
   }
 }
 
-/// Test a genuine AppKit popover. Synthetic pointer events go only to this process.
+/// Test the AppKit panel. Synthetic pointer events go only to this process.
 final class MenuTest {
   let controller: Controller
   let previewOnly = CommandLine.arguments.contains("--live-preview")
@@ -130,11 +155,11 @@ final class MenuTest {
     }
     let m = sequence[position]
     requested = m
-    if !controller.controls.isShown { controller.openControls() }
+    if !controller.controls.isVisible { controller.openControls() }
     later(0.38) {
       guard let view = self.controller.controls.contentViewController?.view,
         let window = view.window,
-        self.controller.controls.isShown
+        self.controller.controls.isVisible
       else { self.fail("Menu hidden") }
       if self.live && self.controller.dashboard.mode != Layout().mode {
         self.fail("Wrong active mode")
@@ -254,6 +279,115 @@ extension Controller {
           exit(1)
         }
       }
+    }
+  }
+}
+
+extension Controller {
+  /// Drive the real AppKit menus. Events stay inside this process.
+  func checkOutsideClick() {
+    let screens = NSScreen.screens
+    let before = Layout().description
+    dashboard.changeMode = { _, _ in
+      print("FAIL Unexpected mode selection")
+      exit(1)
+    }
+    let work = screens.flatMap { screen in ["Refresh rate ", "Resolution "].map { (screen, $0) } }
+
+    func click(_ p: NSPoint, in window: NSWindow) {
+      for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = NSEvent.mouseEvent(
+          with: kind, location: p, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+        NSApp.postEvent(event, atStart: false)
+      }
+    }
+
+    func findChoice(_ view: NSView, _ name: String) -> NSButton? {
+      if let button = view as? NSButton, button.accessibilityLabel()?.hasPrefix(name) == true {
+        return button
+      }
+      for child in view.subviews {
+        if let found = findChoice(child, name) { return found }
+      }
+      return nil
+    }
+
+    var checked = 0
+    func run(_ index: Int) {
+      guard index < work.count else {
+        guard Layout().description == before else {
+          print("FAIL Layout changed")
+          exit(1)
+        }
+        print("PASS", checked, "dropdowns dismissed without display changes")
+        exit(0)
+      }
+      let (screen, prefix) = work[index]
+      let clickPoint = NSPoint(x: screen.frame.maxX - 235, y: screen.frame.maxY - 9)
+      let start = ProcessInfo.processInfo.systemUptime
+      self.openControls(click: clickPoint)
+      let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
+      let window = self.controls
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        guard window.isVisible, screen.visibleFrame.contains(window.frame), window.isKeyWindow,
+          window.animationBehavior == .none, let view = window.contentView
+        else {
+          print("FAIL Panel placement or focus", screen.localizedName, window.frame)
+          exit(1)
+        }
+        guard let button = findChoice(view, prefix) else {
+          let expected = self.dashboard.displays.contains { display in
+            guard display.connected, let modes = display.modes else { return false }
+            return (prefix == "Resolution " ? modes.resolutions : modes.rates).count > 1
+          }
+          if expected {
+            print("FAIL Missing dropdown", prefix)
+            exit(1)
+          }
+          print("SKIP No selectable", prefix, "on this configuration")
+          window.dismiss()
+          run(index + 1)
+          return
+        }
+        print(screen.localizedName, button.title, "panel open", String(format: "%.1f ms", ms))
+        let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        var observed = false
+        let token = NotificationCenter.default.addObserver(
+          forName: NSMenu.didBeginTrackingNotification,
+          object: nil, queue: .main
+        ) { note in
+          guard let menu = note.object as? NSMenu,
+            menu.item(withTitle: button.title) != nil
+              || menu.items.contains(where: { $0.title.hasPrefix(button.title) })
+          else { return }
+          guard window.isVisible, menu.items.filter({ $0.state == .on }).count == 1 else {
+            print("FAIL Menu lost its parent or selection")
+            exit(1)
+          }
+          observed = true
+          let timer = Timer(timeInterval: 0.10, repeats: false) { _ in
+            click(NSPoint(x: -184, y: -92), in: window)
+          }
+          RunLoop.main.add(timer, forMode: .eventTracking)
+        }
+        click(point, in: window)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.47) {
+          NotificationCenter.default.removeObserver(token)
+          guard observed, !window.isVisible else {
+            print("FAIL Outside click", prefix, observed)
+            exit(1)
+          }
+          checked += 1
+          run(index + 1)
+        }
+      }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { run(0) }
+    DispatchQueue.global().asyncAfter(deadline: .now() + Double(work.count) * 2 + 3) {
+      print("FAIL Menu test timed out")
+      exit(1)
     }
   }
 }

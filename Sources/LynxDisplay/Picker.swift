@@ -2,7 +2,7 @@ import Carbon.HIToolbox
 import Cocoa
 import SwiftUI
 
-final class Panel: NSPanel {
+class Panel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
   var keyAction: ((NSEvent) -> Bool)?

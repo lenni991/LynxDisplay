@@ -28,6 +28,7 @@ struct LynxSurface: ViewModifier {
 }
 
 struct DashboardView: View {
+  @Environment(\.colorScheme) private var scheme
   @ObservedObject var model: Dashboard
   var body: some View {
     VStack(spacing: 0) {
@@ -45,6 +46,9 @@ struct DashboardView: View {
     .frame(width: Paper.width)
     .fixedSize(horizontal: false, vertical: true)
     .modifier(LynxSurface(radius: 17))
+    .background(
+      .white.opacity(scheme == .light ? 0.64 : 0),
+      in: RoundedRectangle(cornerRadius: 17, style: .continuous))
   }
 }
 struct InlineModes: View {
@@ -128,28 +132,14 @@ private struct MonitorSection: View {
     if list.count < 2 || !display.connected {
       Text(title).foregroundStyle(muted)
     } else {
-      Menu {
-        ForEach(list, id: \.stamp) { item in
+      DisplayChoice(
+        title: title, accessibilityTitle: (rate ? "Refresh rate " : "Resolution ") + title,
+        options: list.map { item in
           let name =
             rate ? rateName(item) : item.dimensions + (item.highDensity ? "  ·  HiDPI" : "")
-          Button {
-            choose(item)
-          } label: {
-            if item.stamp == options.current.stamp {
-              Label(name, systemImage: "checkmark")
-            } else {
-              Text(name)
-            }
-          }
-        }
-      } label: {
-        HStack(spacing: 4) {
-          Text(title)
-          Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold))
-        }
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.small).fixedSize()
-        .tint(muted)
-        .accessibilityLabel((rate ? "Refresh rate " : "Resolution ") + title)
+          return (name, item)
+        }, selected: options.current.stamp, choose: choose
+      ).fixedSize()
     }
   }
   func percent(_ amount: Double) -> some View {

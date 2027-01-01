@@ -14,21 +14,20 @@ extension Controller {
     dashboard.keyText = keys
     dashboard.chooseMode = { [weak self] mode in
       guard let self, !self.confirming, !self.inProgress else { return }
-      self.controls.performClose(nil)
+      self.controls.dismiss()
       self.choose(mode)
     }
     dashboard.changeMode = { [weak self] id, mode in self?.previewMode(id, mode) }
     dashboard.settingsMenu = { [weak self] in self?.optionsMenu() }
-    controls.behavior = .transient
-    controls.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    let hosting = NSHostingController(rootView: DashboardView(model: dashboard))
-    hosting.sizingOptions = [.preferredContentSize]
-    controls.contentViewController = hosting
     dashboard.update(restore: true)
+    controls.prepare(dashboard)
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(refreshSoon), name: NSWorkspace.didWakeNotification, object: nil)
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(refreshSoon), name: NSWorkspace.screensDidWakeNotification,
+      object: nil)
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(hideControls), name: NSWorkspace.activeSpaceDidChangeNotification,
       object: nil)
     #if LYNX_TESTING
       if CommandLine.arguments.contains("--live-drag") {
@@ -39,6 +38,10 @@ extension Controller {
         || CommandLine.arguments.contains("--live-keys")
       {
         keyTests(live: CommandLine.arguments.contains("--live-keys"))
+        return
+      }
+      if CommandLine.arguments.contains("--outside-test") {
+        checkOutsideClick()
         return
       }
       if CommandLine.arguments.contains("--check-menu") {
@@ -65,31 +68,43 @@ extension Controller {
       errorMessage("A shortcut is already in use. Choose another shortcut in Lynx settings.")
     }
   }
+  @objc func hideControls(_ notification: Notification) { controls.dismiss() }
   @objc func statusPressed() {
     if NSApp.currentEvent?.type == .rightMouseUp {
       optionsMenu()
       return
     }
-    if controls.isShown {
-      controls.performClose(nil)
+    if controls.isVisible {
+      controls.dismiss()
       return
     }
-    openControls()
+    openControls(click: NSEvent.mouseLocation)
   }
-  func openControls() {
+  func openControls(click: NSPoint? = nil) {
     guard !inProgress, let button = item?.button else { return }
     if confirming {
       panel.makeKeyAndOrderFront(nil)
       return
     }
     if panel.isVisible { hide() }
-    dashboard.keyText = keys
-    dashboard.hoverMode = nil
-    dashboard.update()
-    controls.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-    controls.contentViewController?.view.window?.makeKey()
+    guard let window = button.window else { return }
+    // Each display can have a menu bar, but AppKit exposes one status button.
+    let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
+    let clicked = click.flatMap { point in NSScreen.screens.first { $0.frame.contains(point) } }
+    guard let screen = clicked ?? window.screen ?? NSScreen.main else { return }
+    let sameBar = screen.frame.intersects(rect)
+    let x = sameBar ? rect.midX : (click?.x ?? screen.visibleFrame.midX)
+    if dashboard.keyText != keys { dashboard.keyText = keys }
+    if dashboard.hoverMode != nil { dashboard.hoverMode = nil }
+    controls.present(on: screen, iconX: x)
+    // Present cached controls before reading the displays. Revalidate on every open.
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.controls.isVisible else { return }
+      self.dashboard.update()
+    }
   }
   func optionsMenu() {
+    controls.dismiss()
     guard let b = item?.button else { return }
     let menu = NSMenu()
     menu.delegate = self
@@ -120,7 +135,7 @@ extension Controller {
     guard !inProgress, !confirming, let old = CGDisplayCopyDisplayMode(id),
       old.stamp != choice.stamp
     else { return }
-    controls.performClose(nil)
+    controls.dismiss()
     inProgress = true
     let identity = key(id)
     let previous = ModePreview(screen: id, identity: identity, before: old, after: choice)
