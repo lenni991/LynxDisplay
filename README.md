@@ -1,24 +1,31 @@
 # LynxDisplay
 
-Control your MacBook and external monitor from the menu bar. Adjust hardware brightness, switch layouts, toggle HiDPI and pick a refresh rate.
+Free, open-source display control for Mac. Adjust your MacBook screen and external monitor from one menu bar icon.
 
-<img src="Design/Lynx-dark.png" width="282" alt="Lynx in dark mode with the Extend layout selected"> <img src="Design/Lynx-light.png" width="282" alt="Lynx in light mode">
+<img src="Design/Lynx-dark.png" width="268" alt="LynxDisplay in dark mode with separate brightness sliders for a MacBook and an external monitor"> <img src="Design/Lynx-light.png" width="268" alt="LynxDisplay in light mode with Extend selected">
 
-## Install
+## Features
 
-Apple silicon · macOS 14+ · Xcode or Command Line Tools with macOS SDK 26+
+- Change hardware brightness on each display. External monitors need a DDC/CI connection.
+- Use F1 and F2 on the screen with the active window or mouse pointer.
+- Switch between MacBook only, Mirror, Extend and external only with **⌃⌥P**.
+- Toggle HiDPI, change resolution and pick a refresh rate.
+- Adjust colour saturation on supported displays and reset it anytime.
+
+## Install with Homebrew
+
+Requires Apple silicon, macOS 14+ and Xcode or Command Line Tools with macOS SDK 26+.
 
 ```sh
-brew install lenni991/tap/lynxdisplay
-lynxdisplay
+brew install lenni991/tap/lynxdisplay && lynxdisplay
 ```
 
-The [Homebrew formula](https://github.com/lenni991/homebrew-tap/blob/main/Formula/lynxdisplay.rb) builds from source on your Mac. This release has no Apple-notarized download. [Build manually](docs/development.md) if you prefer.
+This builds and opens LynxDisplay on your Mac. You can also [build it manually](docs/development.md). There is no Apple-notarized download.
 
-## Start here
+To enable F1 and F2, choose **⚙ → Brightness follows → Active window**. The sliders work without this permission.
 
-- Press **⌃⌥P** to switch layouts. **⌃⌥⇧P** restores Extend.
-- Choose **⚙ → Brightness follows → Active window** to use the brightness keys on the focused screen. This permission is optional. Sliders work without it.
-- External brightness needs a monitor and connection that support DDC/CI.
+## License
 
-[Guide](docs/guide.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+LynxDisplay is free to use, modify and redistribute, including in commercial projects. Keep the copyright and [MIT license](LICENSE) with your copy. Contributions are welcome.
+
+[Guide](docs/guide.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Releases](https://github.com/lenni991/LynxDisplay/releases)
