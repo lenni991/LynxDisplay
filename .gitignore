@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+*.app/
+.swiftpm/
+dist/
+Design/Lynx-preview.png
+Design/Lynx-proof.png
+.env*
+*.p12
+*.pem
+*.key

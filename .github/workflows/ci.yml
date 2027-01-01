@@ -1,0 +1,30 @@
+name: Build and test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and verify the app
+        run: |
+          ./build.sh
+          ./Scripts/check-security.sh
+      - name: Run read-only and randomized tests
+        run: ./test.sh
+      - name: Verify source archive
+        run: |
+          ./Scripts/source.sh
+          (cd dist && shasum -a 256 -c *.sha256)
+          unzip -Z1 dist/*.zip | cut -d/ -f2- | LC_ALL=C sort > .build/archive.txt
+          git ls-files | LC_ALL=C sort | diff - .build/archive.txt
